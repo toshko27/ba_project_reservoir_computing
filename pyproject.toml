@@ -1,0 +1,91 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "bioqrc"
+version = "0.0.1"
+authors = [
+    {name="Teodor Terziev", email="teodor.terziev@studium.uni-hamburg.de"},
+]
+
+classifiers = [
+"Programming Language :: Python :: 3",
+"Operating System :: OS Independent",
+]
+
+dependencies = [
+    'equinox',
+    'jax',
+    'numpy',
+    'pandas',
+    'scikit-learn',
+]
+
+readme = "README.md"
+requires-python = ">=3.9.22"
+
+[project.optional-dependencies]
+classification = ['matplotlib', 'optuna', 'seaborn', 'wfdb']
+dev = [
+    'matplotlib',
+    'optuna',
+    'seaborn',
+    'ruff>=0.1.0',
+    'mypy>=1.0.0',
+    'pytest>=7.0.0',
+    'pytest-cov>=4.0.0',
+    'pre-commit>=3.0.0',
+]
+
+[tool.ruff]
+line-length = 88
+target-version = "py39"
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "I",      # isort
+    "C4",     # flake8-comprehensions
+    "UP",     # pyupgrade
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["bioqrc"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = false
+warn_unused_configs = true
+disallow_untyped_defs = false
+disallow_incomplete_defs = false
+check_untyped_defs = false
+no_implicit_optional = false
+warn_redundant_casts = false
+warn_unused_ignores = false
+warn_no_return = false
+ignore_missing_imports = true
+strict_optional = false
+disable_error_code = ["valid-type", "operator"]
+
+[[tool.mypy.overrides]]
+module = [
+    "jax.*",
+    "sklearn.*",
+    "scipy.*",
+    "matplotlib.*",
+    "pandas.*",
+    "numpy.*",
+]
+ignore_missing_imports = true
+follow_imports = "skip"
+
+[tool.pytest.ini_options]
+testpaths = ["tests", "classification/heartbeats_mit_half/tests"]
+python_files = "test_*.py"
+addopts = "-v --cov=bioqrc --cov-report=html --cov-report=term-missing"

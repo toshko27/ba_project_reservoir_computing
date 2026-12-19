@@ -1,0 +1,31 @@
+stages:
+  - lint
+  - test
+
+default:
+  image: python:3.11
+  cache:
+    key: ${CI_COMMIT_REF_SLUG}
+    paths:
+      - .cache/pip
+  before_script:
+    - python -m pip install --upgrade pip
+    - python -m pip install --cache-dir .cache/pip -e ".[dev]"
+
+lint:
+  stage: lint
+  script:
+    - ruff check bioqrc tests
+    - ruff format --check bioqrc tests
+    - mypy bioqrc
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+
+tests:
+  stage: test
+  script:
+    - pytest
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "push"
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"

@@ -1,0 +1,215 @@
+THE MIT HEARTBEAT CLASSIFICATION PACKAGE
+=======================================
+
+This guide covers classification/heartbeats_mit_half/. Run the examples
+from that directory with the project's Python environment active.
+
+
+1. What makes mit a Python package?
+----------------------------------
+
+The mit/ directory contains Python modules organized by responsibility.
+A module is a Python file. A package groups related modules under a common
+name. Here, mit/ and its two subpackages each contain an __init__.py file.
+
+For example, the import
+
+    from mit.optimization.classical import build_objective
+
+means "open mit/optimization/classical.py and import build_objective."
+
+You can use the local package from the experiment directory without a
+separate installation. The project environment supplies bioqrc and the
+other scientific dependencies.
+
+
+2. Where the code lives
+-----------------------
+
+heartbeats_mit_half/
+|-- mit/
+|   |-- __init__.py
+|   |-- paths.py              Dataset, study and output locations
+|   |-- data.py               Load splits, select classes, preprocess beats
+|   |-- generate.py           Cut individual beats from source recordings
+|   |
+|   |-- optimization/
+|   |   |-- __init__.py
+|   |   |-- runner.py         Schedule studies and count completed trials
+|   |   |-- common.py         SQLite handling, sampler, options and metrics
+|   |   |-- classical.py      Classical reservoir objective and search space
+|   |   |-- quantum.py        Quantum reservoir objective and search space
+|   |   |-- readout.py        Readout-only objective and search space
+|   |   |-- trials.py         Expose bioqrc.trials to older notebooks
+|   |   `-- extract.py        Select the best configurations by validation F1
+|   |
+|   `-- testing/
+|       |-- __init__.py
+|       |-- runner.py         Schedule evaluations and seed sweeps
+|       |-- common.py         Select configurations, save results and resume
+|       |-- evaluation.py     Fit classifiers, predict and generate reports
+|       |-- classical.py      Generate classical reservoir states and run PCA
+|       |-- quantum.py        Generate quantum reservoir measurements
+|       `-- readout.py        Evaluate directly on the heartbeat features
+|
+|-- analysis/                 Notebooks and analysis scripts
+|-- experiments/              Historical and alternative experiments
+|-- studies/                  Databases, configuration CSVs and test results
+|-- plots/                    Generated figures and robustness summaries
+|-- tests/                    Regression tests for the MIT experiment
+`-- README.md                 Commands and reproducibility instructions
+
+The input data lives at data/mitdb/half/ under the repository root.
+The workers use processed/mitdb_beats.pkl. Regenerating this file changes
+its timestamp, which can cause completed sweep runs to be scheduled again.
+
+
+3. Using the shared data functions
+----------------------------------
+
+Previously, a script might have imported from data_mit and paths_mit.
+Now the module names reflect the package structure. You can try this in
+a notebook started from the experiment directory.
+
+    from mit.paths import DATASET_PATH
+    from mit.data import load_train_split, build_beat_dataset
+
+    train = load_train_split(DATASET_PATH)
+    X, y, groups = build_beat_dataset(train, maxsize=50000)
+
+    print(X.shape, y.shape, groups.shape)
+
+X contains the flattened heartbeat samples. The corresponding class
+labels are in y. The record identifiers in groups let cross-validation
+keep beats from the same record together. The maximum applies separately
+to each class.
+
+All three models start with this shared preparation. Classical reservoirs
+scale each beat to the range from -0.8 to 0.8. Quantum reservoirs normalize
+each beat to the range from 0.05 to 0.95. The readout-only model uses the
+flattened beats directly.
+
+
+4. Following an experiment through the code
+-------------------------------------------
+
+Optimization searches for promising hyperparameters using the training
+split. Each worker defines its search space and computes mean validation
+F1 over ten record-grouped folds. Optuna stores the trials in SQLite.
+
+Extraction selects the highest validation F1 for each readout variant
+and reservoir size. Ties go to the lowest trial number. The resulting
+configuration CSVs are the inputs for testing.
+
+To see how a classical evaluation works, follow this command.
+
+    python run_testing_topconfigs_mit.py classical
+
+    Root command
+        |
+        v
+    mit.testing.runner
+        Select the best F1 variant in each readout family for each size.
+        Launch a classical worker for each selected configuration.
+        |
+        v
+    mit.testing.evaluation
+        Load the train and test splits through mit.data.
+        |
+        v
+    mit.testing.classical
+        Scale the beats and generate reservoir states.
+        Fit PCA on training states and transform both splits.
+        |
+        v
+    mit.testing.evaluation
+        Fit the readout, predict test labels and calculate metrics.
+        Write a classification report and confusion matrix.
+        |
+        v
+    mit.testing.common
+        Save the result and identify completed runs for future sweeps.
+
+Switching to quantum changes the feature-generation step. The shared
+evaluation code then fits the readout using the quantum measurements.
+The readout-only worker skips reservoir feature generation altogether.
+
+For a preview without running the evaluations, add --dry-run.
+
+
+5. Why the old scripts still exist
+-----------------------------------
+
+The root scripts are compatibility wrappers. Existing shell commands and
+subprocess launchers still work. For example, the important lines in
+classical_optuna_cv_study_mit.py are
+
+    from mit.optimization.classical import main
+
+    if __name__ == "__main__":
+        raise SystemExit(main())
+
+The implementation lives in mit/optimization/classical.py. Edit that file
+when changing the classical objective.
+
+Python's -m option runs a module by its package name. Each pair below
+performs the same task. Choose one command from each pair.
+
+Schedule classical optimization
+
+    python run_optuna_studies_mit.py classical
+    python -m mit.optimization.runner classical
+
+Test quantum configurations
+
+    python run_testing_topconfigs_mit.py quantum
+    python -m mit.testing.runner quantum
+
+Verify all saved F1 configurations without writing files
+
+    python extract_top_configs_mit.py all --verify
+    python -m mit.optimization.extract all --verify
+
+Run both reservoir seed sweeps with one command
+
+    python run_seed_sweep_mit.py
+
+To run both sweeps through the package, use these two commands in turn.
+
+    python -m mit.testing.runner classical --seed-sweep
+    python -m mit.testing.runner quantum --seed-sweep
+
+The shortcut for both models belongs to the root seed-sweep wrapper.
+The package runner accepts one model per invocation. The readout-only
+model has no reservoir seed to vary.
+
+
+6. How mit relates to bioqrc
+-----------------------------
+
+The MIT package defines preprocessing, search spaces and result paths.
+The shared bioqrc package provides the models and experiment helpers.
+For example, mit.optimization.classical imports these components.
+
+    from bioqrc.classical_reservoir import ClassicalReservoir, ClassicalReservoirConfig
+    from bioqrc.experiments import group_kfold_crossval
+    from bioqrc.readouts import build_readout_classifier
+
+
+7. Where to make changes
+-------------------------
+
+Dataset locations                 mit/paths.py
+Heartbeat window extraction       mit/generate.py
+Class filtering and scaling       mit/data.py
+Classical search space            mit/optimization/classical.py
+Quantum search space              mit/optimization/quantum.py
+Readout-only search space         mit/optimization/readout.py
+MIT study defaults                mit/optimization/common.py
+Optuna storage and metrics        bioqrc/studies.py, bioqrc/trial_metrics.py
+Trial reading and F1 ranking      bioqrc/trials.py, bioqrc/extraction.py
+MIT configuration exports         mit/optimization/extract.py
+Model evaluation                  mit/testing/evaluation.py
+Confusion matrices and reports    bioqrc/reporting.py
+Seed-sweep scheduling             mit/testing/runner.py, bioqrc/sweeps.py
+Result storage and resume checks  mit/testing/common.py
